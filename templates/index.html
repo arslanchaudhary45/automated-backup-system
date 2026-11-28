@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="stats">
+  <div class="stat"><div class="label">Jobs</div><div class="value">{{ stats.jobs }}</div></div>
+  <div class="stat"><div class="label">Scheduled</div><div class="value">{{ stats.scheduled }}</div></div>
+  <div class="stat"><div class="label">Backups kept</div><div class="value">{{ stats.backups }}</div></div>
+  <div class="stat"><div class="label">Total size</div><div class="value">{{ (stats.total_bytes / 1024) | round(1) }} KiB</div></div>
+</div>
+
+<div class="card">
+  <h2>How scheduling works</h2>
+  <p class="help">This is a local tool with <strong>no system cron</strong>. A scheduled job runs when its interval has elapsed <em>and</em> the dashboard is opened (due jobs are checked on every page load and run in a background thread), or when you press “Run due backups now”, or when <code>backup.py check-due</code> runs. A job with interval 0 is manual-only. The newest {{ 10 }} backups per job are kept; older ones are pruned automatically.</p>
+  <form method="post" action="{{ url_for('check_due') }}">
+    <button class="btn secondary" type="submit">Run due backups now</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Add a backup job</h2>
+  <form method="post" action="{{ url_for('add') }}">
+    <div class="form-row">
+      <div class="field">
+        <label for="name">Job name</label>
+        <input type="text" id="name" name="name" placeholder="e.g. Project docs" required>
+      </div>
+      <div class="field">
+        <label for="interval">Interval (minutes, 0 = manual only)</label>
+        <input type="number" id="interval" name="interval" min="0" value="0">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field">
+        <label for="sources">Source folders (one per line)</label>
+        <textarea id="sources" name="sources" rows="3" placeholder="/home/user/documents&#10;/home/user/photos" required></textarea>
+      </div>
+    </div>
+    <button class="btn" type="submit">Add job</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Backup jobs</h2>
+  {% if jobs %}
+  {% for job in jobs %}
+  <h3>[{{ job.id }}] {{ job.name }} <span class="badge {{ 'indigo' if job.interval_minutes else 'gray' }}">{{ 'every ' ~ job.interval_minutes ~ ' min' if job.interval_minutes else 'manual only' }}</span></h3>
+  <p class="help">Sources: {{ job.sources | join(', ') }}<br>Last run: {{ job.last_run or 'never' }}{% if job.last_status %} &middot; {{ job.last_status }}{% endif %}</p>
+  <div class="btn-row" style="margin-bottom: 12px;">
+    <form class="inline" method="post" action="{{ url_for('run', job_id=job.id) }}">
+      <button class="btn small" type="submit">Run backup now</button>
+    </form>
+    <form class="inline" method="post" action="{{ url_for('delete', job_id=job.id) }}">
+      <button class="btn small danger" type="submit" data-confirm="Delete job '{{ job.name }}'? Its backup files are kept.">Delete job</button>
+    </form>
+  </div>
+  {% if job.history %}
+  <table>
+    <thead><tr><th>Created</th><th>Backup file</th><th class="num">Files</th><th class="num">Size</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for entry in job.history %}
+      <tr>
+        <td>{{ entry.created }}</td>
+        <td>{{ entry.file }}</td>
+        <td class="num">{{ entry.files }}</td>
+        <td class="num">{{ entry.size }} B</td>
+        <td><a class="btn small secondary" href="{{ url_for('download', filename=entry.file) }}">Download</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No backups yet for this job.</p>
+  {% endif %}
+  {% endfor %}
+  {% else %}
+  <p class="empty">No backup jobs yet. Add one above — try the demo folder of this project series as a source.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Restore a backup</h2>
+  <form method="post" action="{{ url_for('restore') }}">
+    <div class="form-row">
+      <div class="field">
+        <label for="file">Backup file name</label>
+        <input type="text" id="file" name="file" placeholder="my-job-20261127-120000.zip" required>
+      </div>
+      <div class="field">
+        <label for="dest">Restore into folder</label>
+        <input type="text" id="dest" name="dest" placeholder="/tmp/restored" required>
+      </div>
+    </div>
+    <button class="btn secondary" type="submit">Restore</button>
+  </form>
+</div>
+{% endblock %}
